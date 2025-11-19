@@ -3,8 +3,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -143,26 +145,37 @@ const char* DescribeAccessMode(GX_NODE_ACCESS_MODE mode)
     }
 }
 
-bool ListFeatures(GX_DEV_HANDLE device)
+bool FetchFeatureNames(GX_DEV_HANDLE device, std::vector<GX_FEATURE_NAME>& featureNames)
 {
     uint32_t capacity = kDefaultFeatureCapacity;
-    std::vector<GX_FEATURE_NAME> featureNames(capacity);
+    std::vector<GX_FEATURE_NAME> names(capacity);
 
     while (true) {
         uint32_t request = capacity;
-        GX_STATUS status = GXGetFeatureNameList(device, featureNames.data(), &request);
+        GX_STATUS status = GXGetFeatureNameList(device, names.data(), &request);
         if (status == GX_STATUS_SUCCESS) {
-            featureNames.resize(request);
+            names.resize(request);
             break;
         }
 
         if (status == GX_STATUS_NEED_MORE_BUFFER) {
             capacity = request > capacity ? request : capacity * 2;
-            featureNames.resize(capacity);
+            names.resize(capacity);
             continue;
         }
 
         return CheckStatus("GXGetFeatureNameList", status);
+    }
+
+    featureNames = std::move(names);
+    return true;
+}
+
+bool ListFeatures(GX_DEV_HANDLE device)
+{
+    std::vector<GX_FEATURE_NAME> featureNames;
+    if (!FetchFeatureNames(device, featureNames)) {
+        return false;
     }
 
     cout << "Feature count: " << featureNames.size() << endl;
@@ -194,21 +207,189 @@ bool ListFeatures(GX_DEV_HANDLE device)
     return true;
 }
 
+bool TryReadFeatureValue(GX_DEV_HANDLE device,
+                         const std::string& name,
+                         GX_FEATURE_TYPE type,
+                         GX_NODE_ACCESS_MODE access,
+                         std::string& value,
+                         std::string& details)
+{
+    details.clear();
+    if (access != GX_NODE_ACCESS_MODE_RO && access != GX_NODE_ACCESS_MODE_RW) {
+        value = "Not readable";
+        return true;
+    }
+
+    auto failWithStatus = [&](GX_STATUS status) {
+        value = "Read failed: " + GetLastErrorText(status);
+        details.clear();
+        return false;
+    };
+
+    switch (type) {
+    case GX_FEATURE_INT: {
+        GX_INT_VALUE intValue {};
+        GX_STATUS status = GXGetIntValue(device, name.c_str(), &intValue);
+        if (status != GX_STATUS_SUCCESS) {
+            return failWithStatus(status);
+        }
+        value = std::to_string(intValue.nCurValue);
+        std::ostringstream oss;
+        oss << "min=" << intValue.nMin << ", max=" << intValue.nMax << ", inc=" << intValue.nInc;
+        details = oss.str();
+        return true;
+    }
+    case GX_FEATURE_FLOAT: {
+        GX_FLOAT_VALUE floatValue {};
+        GX_STATUS status = GXGetFloatValue(device, name.c_str(), &floatValue);
+        if (status != GX_STATUS_SUCCESS) {
+            return failWithStatus(status);
+        }
+        std::ostringstream val;
+        val << floatValue.dCurValue;
+        value = val.str();
+        std::ostringstream oss;
+        oss << "min=" << floatValue.dMin << ", max=" << floatValue.dMax
+            << ", inc=" << floatValue.dInc;
+        if (floatValue.szUnit[0] != '\0') {
+            oss << ", unit=" << floatValue.szUnit;
+        }
+        details = oss.str();
+        return true;
+    }
+    case GX_FEATURE_ENUM: {
+        GX_ENUM_VALUE enumValue {};
+        GX_STATUS status = GXGetEnumValue(device, name.c_str(), &enumValue);
+        if (status != GX_STATUS_SUCCESS) {
+            return failWithStatus(status);
+        }
+        if (enumValue.stCurValue.strCurSymbolic[0] != '\0') {
+            value = enumValue.stCurValue.strCurSymbolic;
+        } else {
+            value = std::to_string(enumValue.stCurValue.nCurValue);
+        }
+        std::ostringstream oss;
+        oss << "value=" << enumValue.stCurValue.nCurValue;
+        if (enumValue.nSupportedNum > 0) {
+            oss << ", options=[";
+            for (uint32_t i = 0; i < enumValue.nSupportedNum; ++i) {
+                if (i > 0) {
+                    oss << ", ";
+                }
+                const auto& entry = enumValue.nArrySupportedValue[i];
+                if (entry.strCurSymbolic[0] != '\0') {
+                    oss << entry.strCurSymbolic;
+                } else {
+                    oss << entry.nCurValue;
+                }
+                oss << "=" << entry.nCurValue;
+            }
+            oss << "]";
+        }
+        details = oss.str();
+        return true;
+    }
+    case GX_FEATURE_BOOL: {
+        bool flag = false;
+        GX_STATUS status = GXGetBoolValue(device, name.c_str(), &flag);
+        if (status != GX_STATUS_SUCCESS) {
+            return failWithStatus(status);
+        }
+        value = flag ? "true" : "false";
+        return true;
+    }
+    case GX_FEATURE_STRING: {
+        GX_STRING_VALUE strValue {};
+        GX_STATUS status = GXGetStringValue(device, name.c_str(), &strValue);
+        if (status != GX_STATUS_SUCCESS) {
+            return failWithStatus(status);
+        }
+        value = strValue.strCurValue;
+        std::ostringstream oss;
+        oss << "maxLen=" << strValue.nMaxLength;
+        details = oss.str();
+        return true;
+    }
+    case GX_FEATURE_BUFFER:
+        value = "Not readable (buffer)";
+        return true;
+    case GX_FEATURE_COMMAND:
+        value = "Not readable (command)";
+        return true;
+    default:
+        value = "Unsupported type";
+        return true;
+    }
+}
+
+bool DumpFeatures(GX_DEV_HANDLE device, const std::string& path)
+{
+    std::vector<GX_FEATURE_NAME> featureNames;
+    if (!FetchFeatureNames(device, featureNames)) {
+        return false;
+    }
+
+    std::ofstream ofs(path, std::ios::out | std::ios::trunc);
+    if (!ofs) {
+        cerr << "Failed to open " << path << " for writing." << endl;
+        return false;
+    }
+
+    ofs << "# Feature count: " << featureNames.size() << "\n\n";
+
+    for (const auto& node : featureNames) {
+        std::string name(node.chFeatureName);
+        if (name.empty()) {
+            continue;
+        }
+
+        GX_FEATURE_TYPE type = GX_FEATURE_INT;
+        GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
+        GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
+        GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
+
+        if (typeStatus != GX_STATUS_SUCCESS) {
+            CheckStatus((std::string("GXGetFeatureType ") + name).c_str(), typeStatus);
+        }
+        if (accessStatus != GX_STATUS_SUCCESS) {
+            CheckStatus((std::string("GXGetNodeAccessMode ") + name).c_str(), accessStatus);
+        }
+
+        std::string value;
+        std::string details;
+        TryReadFeatureValue(device, name, type, access, value, details);
+
+        ofs << name << "\n";
+        ofs << "  Type: " << DescribeFeatureType(type) << "\n";
+        ofs << "  Access: " << DescribeAccessMode(access) << "\n";
+        ofs << "  Value: " << value << "\n";
+        if (!details.empty()) {
+            ofs << "  Details: " << details << "\n";
+        }
+        ofs << "\n";
+    }
+
+    return true;
+}
+
 struct Options
 {
     uint32_t cameraIndex = 1;
     bool listFeatures = false;
     bool captureFrame = true;
     std::string outputBase = "frame";
+    bool dumpFeatures = false;
+    std::string dumpPath = "features.txt";
 };
 
 void PrintUsage(const char* exe)
 {
-    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME]\n";
+    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME] [--dump-features FILE]\n";
     cerr << "  --index N         Select camera by 1-based index (default 1)\n";
     cerr << "  --list-features   Print all available feature nodes\n";
     cerr << "  --no-capture      Skip image capture (useful when only listing)\n";
     cerr << "  --output NAME     Base filename for saved frame (default 'frame')\n";
+    cerr << "  --dump-features FILE  Save full feature details to FILE\n";
 }
 
 bool ParseOptions(int argc, char** argv, Options& options)
@@ -231,6 +412,13 @@ bool ParseOptions(int argc, char** argv, Options& options)
             options.listFeatures = true;
         } else if (arg == "--no-capture") {
             options.captureFrame = false;
+        } else if (arg == "--dump-features") {
+            if (i + 1 >= argc) {
+                cerr << "--dump-features requires a value" << endl;
+                return false;
+            }
+            options.dumpFeatures = true;
+            options.dumpPath = argv[++i];
         } else if (arg == "--output") {
             if (i + 1 >= argc) {
                 cerr << "--output requires a value" << endl;
@@ -339,6 +527,14 @@ int main(int argc, char** argv)
         if (!ListFeatures(device.handle)) {
             return 1;
         }
+    }
+
+    if (options.dumpFeatures) {
+        cout << "Saving feature details to " << options.dumpPath << "..." << endl;
+        if (!DumpFeatures(device.handle, options.dumpPath)) {
+            return 1;
+        }
+        cout << "Feature details saved to " << options.dumpPath << endl;
     }
 
     if (!options.captureFrame) {

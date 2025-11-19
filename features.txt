@@ -1,0 +1,1156 @@
+# Feature count: 203
+
+DeviceVendorName
+  Type: String
+  Access: ReadOnly
+  Value: Daheng Imaging
+  Details: maxLen=14
+
+DeviceModelName
+  Type: String
+  Access: ReadOnly
+  Value: ME2P-1230-9GC-P
+  Details: maxLen=15
+
+ProductionCode
+  Type: String
+  Access: ReadOnly
+  Value: X122B
+  Details: maxLen=5
+
+DeviceVersion
+  Type: String
+  Access: ReadOnly
+  Value: 11.11;14.31;13.11
+  Details: maxLen=17
+
+DeviceFirmwareVersion
+  Type: String
+  Access: ReadOnly
+  Value: 01.27.128.016;02.02.2412.9191
+  Details: maxLen=29
+
+DeviceSerialNumber
+  Type: String
+  Access: ReadOnly
+  Value: GBA25060301
+  Details: maxLen=11
+
+FactorySettingVersion
+  Type: String
+  Access: ReadOnly
+  Value: 2.2.3
+  Details: maxLen=5
+
+DeviceUserID
+  Type: String
+  Access: ReadWrite
+  Value: 
+  Details: maxLen=16
+
+DeviceReset
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+TimestampTickFrequency
+  Type: Int
+  Access: ReadOnly
+  Value: 1000000000
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+TimestampLatch
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+TimestampReset
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+TimestampLatchReset
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+TimestampLatchValue
+  Type: Int
+  Access: ReadOnly
+  Value: 1763578748590567991
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+DeviceTemperatureSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Sensor
+  Details: value=1, options=[Sensor=1]
+
+DeviceTemperature
+  Type: Float
+  Access: ReadOnly
+  Value: 49.3
+  Details: min=-30, max=75, inc=0, unit=C
+
+SensorWidth
+  Type: Int
+  Access: ReadOnly
+  Value: 4096
+  Details: min=0, max=4294967295, inc=1
+
+SensorHeight
+  Type: Int
+  Access: ReadOnly
+  Value: 3000
+  Details: min=0, max=4294967295, inc=1
+
+SensorShutterMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Global
+  Details: value=0, options=[Global=0]
+
+WidthMax
+  Type: Int
+  Access: ReadOnly
+  Value: 4096
+  Details: min=0, max=4294967295, inc=1
+
+HeightMax
+  Type: Int
+  Access: ReadOnly
+  Value: 3000
+  Details: min=0, max=4294967295, inc=1
+
+Width
+  Type: Int
+  Access: ReadWrite
+  Value: 4096
+  Details: min=4, max=4096, inc=4
+
+Height
+  Type: Int
+  Access: ReadWrite
+  Value: 3000
+  Details: min=2, max=3000, inc=2
+
+OffsetX
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=4
+
+OffsetY
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=2
+
+PixelFormat
+  Type: Enum
+  Access: ReadWrite
+  Value: BayerRG8
+  Details: value=17301513, options=[BayerRG8=17301513, BayerRG12=17825809]
+
+PixelSize
+  Type: Enum
+  Access: ReadOnly
+  Value: Bpp8
+  Details: value=8, options=[Bpp8=8, Bpp10=10, Bpp12=12, Bpp16=16, Bpp24=24, Bpp30=30, Bpp32=32, Bpp36=36, Bpp48=48, Bpp64=64]
+
+PixelColorFilter
+  Type: Enum
+  Access: ReadOnly
+  Value: BayerRG
+  Details: value=1, options=[None=0, BayerRG=1, BayerGB=2, BayerGR=3, BayerBG=4]
+
+TestPatternGeneratorSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Region0
+  Details: value=1, options=[Region0=1]
+
+TestPattern
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, GrayFrameRampMoving=1, SlantLineMoving=2, SlantLine=6]
+
+BinningHorizontalMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Average
+  Details: value=1, options=[Sum=0, Average=1]
+
+BinningHorizontal
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=2, inc=1
+
+BinningVerticalMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Average
+  Details: value=1, options=[Sum=0, Average=1]
+
+BinningVertical
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=2, inc=1
+
+DecimationHorizontal
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=2, inc=1
+
+DecimationVertical
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=2, inc=1
+
+ReverseX
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+ReverseY
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+AcquisitionMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Continuous
+  Details: value=2, options=[SingleFrame=0, Continuous=2]
+
+AcquisitionStart
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+AcquisitionStop
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+AcquisitionBurstFrameCount
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=65535, inc=1
+
+AcquisitionStatusSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: FrameTriggerWait
+  Details: value=1, options=[AcquisitionTriggerWait=0, FrameTriggerWait=1]
+
+AcquisitionStatus
+  Type: Bool
+  Access: ReadOnly
+  Value: false
+
+TriggerSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: FrameStart
+  Details: value=1, options=[FrameStart=1, FrameBurstStart=2]
+
+TriggerMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
+TriggerSource
+  Type: Enum
+  Access: ReadWrite
+  Value: Software
+  Details: value=0, options=[Software=0, Line0=1, Line2=3, Line3=4, Action0=10]
+
+TriggerSoftware
+  Type: Command
+  Access: NoAccess
+  Value: Not readable
+
+TriggerActivation
+  Type: Enum
+  Access: ReadWrite
+  Value: RisingEdge
+  Details: value=1, options=[FallingEdge=0, RisingEdge=1]
+
+TriggerDelay
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=3e+06, inc=0, unit=us
+
+TriggerFilterRaisingEdge
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=5000, inc=0, unit=us
+
+TriggerFilterFallingEdge
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=5000, inc=0, unit=us
+
+ExposureMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Timed
+  Details: value=1, options=[Timed=1]
+
+ExposureTimeMode
+  Type: Enum
+  Access: ReadOnly
+  Value: Standard
+  Details: value=1, options=[Standard=1, UltraShort=0]
+
+ExposureTime
+  Type: Float
+  Access: ReadOnly
+  Value: 100000
+  Details: min=36, max=1e+06, inc=0, unit=us
+
+ExposureOverlapTimeMax
+  Type: Float
+  Access: NoAccess
+  Value: Not readable
+
+ExposureDelay
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=5000, inc=0, unit=us
+
+ExposureAuto
+  Type: Enum
+  Access: ReadWrite
+  Value: Continuous
+  Details: value=1, options=[Off=0, Continuous=1, Once=2]
+
+AutoExposureTimeMin
+  Type: Float
+  Access: ReadWrite
+  Value: 36
+  Details: min=36, max=100000, inc=0, unit=us
+
+AutoExposureTimeMax
+  Type: Float
+  Access: ReadWrite
+  Value: 100000
+  Details: min=36, max=1e+06, inc=0, unit=us
+
+AAROIWidth
+  Type: Int
+  Access: ReadWrite
+  Value: 4096
+  Details: min=4, max=4096, inc=4
+
+AAROIHeight
+  Type: Int
+  Access: ReadWrite
+  Value: 3000
+  Details: min=2, max=3000, inc=2
+
+AAROIOffsetX
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=4
+
+AAROIOffsetY
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=2
+
+ExpectedGrayValue
+  Type: Int
+  Access: ReadWrite
+  Value: 120
+  Details: min=0, max=255, inc=1
+
+AcquisitionFrameRateMode
+  Type: Enum
+  Access: ReadWrite
+  Value: On
+  Details: value=1, options=[Off=0, On=1]
+
+AcquisitionFrameRate
+  Type: Float
+  Access: ReadWrite
+  Value: 5
+  Details: min=0.1, max=10000, inc=0, unit=Hz
+
+CurrentAcquisitionFrameRate
+  Type: Float
+  Access: ReadOnly
+  Value: 1.162
+  Details: min=0, max=10000, inc=0, unit=Hz
+
+LineSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Line0
+  Details: value=0, options=[Line0=0, Line1=1, Line2=2, Line3=3]
+
+LineMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Input
+  Details: value=0, options=[Input=0]
+
+LineInverter
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+LineSource
+  Type: Enum
+  Access: ReadWrite
+  Value: UserOutput0
+  Details: value=2, options=[Strobe=1, UserOutput0=2, UserOutput1=3, UserOutput2=4, ExposureActive=5, FrameTriggerWait=6, AcquisitionTriggerWait=7, Timer1Active=8]
+
+LineStatus
+  Type: Bool
+  Access: ReadOnly
+  Value: false
+
+LineStatusAll
+  Type: Int
+  Access: ReadOnly
+  Value: 14
+  Details: min=0, max=4294967295, inc=1
+
+UserOutputSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: UserOutput0
+  Details: value=1, options=[UserOutput0=1, UserOutput1=2, UserOutput2=4]
+
+UserOutputValue
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+TimerSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Timer1
+  Details: value=1, options=[Timer1=1]
+
+TimerDuration
+  Type: Float
+  Access: ReadWrite
+  Value: 10
+  Details: min=1, max=1.67772e+07, inc=0, unit=us
+
+TimerDelay
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=1.67772e+07, inc=0, unit=us
+
+TimerTriggerSource
+  Type: Enum
+  Access: ReadWrite
+  Value: ExposureStart
+  Details: value=1, options=[ExposureStart=1]
+
+CounterSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Counter1
+  Details: value=1, options=[Counter1=1]
+
+CounterEventSource
+  Type: Enum
+  Access: ReadWrite
+  Value: FrameStart
+  Details: value=1, options=[FrameStart=1, FrameTrigger=2, AcquisitionTrigger=3]
+
+CounterResetSource
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, Software=1, Line0=2, Line2=4, Line3=5]
+
+CounterResetActivation
+  Type: Enum
+  Access: ReadWrite
+  Value: RisingEdge
+  Details: value=1, options=[RisingEdge=1]
+
+CounterReset
+  Type: Command
+  Access: NoAccess
+  Value: Not readable
+
+ActionDeviceKey
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4294967295, inc=1
+
+ActionQueueSize
+  Type: Int
+  Access: ReadOnly
+  Value: 1
+  Details: min=1, max=1, inc=1
+
+ActionSelector
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=1
+
+ActionGroupMask
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4294967295, inc=1
+
+ActionGroupKey
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4294967295, inc=1
+
+EventSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: ExposureEnd
+  Details: value=4, options=[ExposureEnd=4, BlockDiscard=36864, EventOverrun=36865, FrameStartOvertrigger=36866, BlockNotEmpty=36867, FrameBurstStartOvertrigger=36869, FrameStartWait=36870, FrameBurstStartWait=36871, ActionLate=9]
+
+EventNotification
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
+EventExposureEnd
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventExposureEndFrameID
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventExposureEndTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventBlockDiscard
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventBlockDiscardTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameStartOvertrigger
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameStartOvertriggerTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameBurstStartOvertrigger
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameBurstStartOvertriggerFrameID
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameBurstStartOvertriggerTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameStartWait
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameStartWaitTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameBurstStartWait
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventFrameBurstStartWaitTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventBlockNotEmpty
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventBlockNotEmptyTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventOverrun
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventOverrunTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventInternalError
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventInternalErrorTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventActionLate
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+EventActionLateTimestamp
+  Type: Int
+  Access: NotImpl
+  Value: Not readable
+
+GainSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: AnalogAll
+  Details: value=0, options=[AnalogAll=0]
+
+Gain
+  Type: Float
+  Access: ReadOnly
+  Value: 19.9
+  Details: min=0, max=24, inc=0, unit=dB
+
+GainAuto
+  Type: Enum
+  Access: ReadWrite
+  Value: Continuous
+  Details: value=1, options=[Off=0, Continuous=1, Once=2]
+
+AutoGainMin
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=24, inc=0, unit=dB
+
+AutoGainMax
+  Type: Float
+  Access: ReadWrite
+  Value: 24
+  Details: min=0, max=24, inc=0, unit=dB
+
+DeadPixelCorrect
+  Type: Enum
+  Access: NotImpl
+  Value: Not readable
+
+FixedPatternNoiseCorrectMode
+  Type: Enum
+  Access: NotImpl
+  Value: Not readable
+
+GammaEnable
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+GammaMode
+  Type: Enum
+  Access: ReadWrite
+  Value: sRGB
+  Details: value=0, options=[sRGB=0, User=1]
+
+Gamma
+  Type: Float
+  Access: NoAccess
+  Value: Not readable
+
+BlackLevelSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: All
+  Details: value=0, options=[All=0]
+
+BlackLevel
+  Type: Float
+  Access: ReadWrite
+  Value: 2
+  Details: min=0, max=4095, inc=0
+
+DigitalShift
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4, inc=1
+
+LUTSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Luminance
+  Details: value=0, options=[Luminance=0]
+
+LUTEnable
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+LUTIndex
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4095, inc=1
+
+LUTValue
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4095, inc=1
+
+LUTValueAll
+  Type: Buffer
+  Access: ReadWrite
+  Value: Not readable (buffer)
+
+ColorTransformationEnable
+  Type: Bool
+  Access: ReadWrite
+  Value: true
+
+ColorTransformationMode
+  Type: Enum
+  Access: ReadWrite
+  Value: RGBtoRGB
+  Details: value=0, options=[RGBtoRGB=0]
+
+ColorTransformationValueSelector
+  Type: Enum
+  Access: NoAccess
+  Value: Not readable
+
+ColorTransformationValue
+  Type: Float
+  Access: NoAccess
+  Value: Not readable
+
+LightSourcePreset
+  Type: Enum
+  Access: ReadWrite
+  Value: Daylight6500K
+  Details: value=2, options=[Off=0, Custom=1, Daylight6500K=2, Daylight5000K=3, CoolWhiteFluorescence=4, INCA=5]
+
+BalanceRatioSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Red
+  Details: value=0, options=[Red=0, Green=1, Blue=2]
+
+BalanceRatio
+  Type: Float
+  Access: ReadOnly
+  Value: 1.29688
+  Details: min=0, max=15.998, inc=0
+
+BalanceWhiteAuto
+  Type: Enum
+  Access: ReadWrite
+  Value: Continuous
+  Details: value=1, options=[Off=0, Continuous=1, Once=2]
+
+AWBROIWidth
+  Type: Int
+  Access: ReadWrite
+  Value: 4096
+  Details: min=4, max=4096, inc=4
+
+AWBROIHeight
+  Type: Int
+  Access: ReadWrite
+  Value: 3000
+  Details: min=2, max=3000, inc=2
+
+AWBROIOffsetX
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=4
+
+AWBROIOffsetY
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=0, inc=2
+
+SaturationMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
+Saturation
+  Type: Int
+  Access: ReadWrite
+  Value: 64
+  Details: min=0, max=128, inc=1
+
+PayloadSize
+  Type: Int
+  Access: ReadOnly
+  Value: 12288000
+  Details: min=0, max=4294967295, inc=1
+
+PtpEnable
+  Type: Bool
+  Access: ReadWrite
+  Value: true
+
+PtpDataSetLatch
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+PtpStatus
+  Type: Enum
+  Access: ReadOnly
+  Value: Slave
+  Details: value=8, options=[Listening=3, PreMaster=4, Master=5, Slave=8]
+
+PtpOffsetFromMaster
+  Type: Int
+  Access: ReadOnly
+  Value: -52
+  Details: min=-2147483648, max=2147483647, inc=1
+
+PtpClockID
+  Type: Int
+  Access: ReadOnly
+  Value: 9370038058850276
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+PtpParentClockID
+  Type: Int
+  Access: ReadOnly
+  Value: 4354249664406399189
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+PtpGrandmasterClockID
+  Type: Int
+  Access: ReadOnly
+  Value: 4354249664406399189
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+AnnounceReceiptTimeout
+  Type: Int
+  Access: ReadWrite
+  Value: 8
+  Details: min=4, max=600, inc=1
+
+GevVersionMajor
+  Type: Int
+  Access: ReadOnly
+  Value: 1
+  Details: min=0, max=65535, inc=1
+
+GevVersionMinor
+  Type: Int
+  Access: ReadOnly
+  Value: 2
+  Details: min=0, max=65535, inc=1
+
+GevDeviceModeIsBigEndian
+  Type: Bool
+  Access: ReadOnly
+  Value: true
+
+GevDeviceModeCharacterSet
+  Type: Enum
+  Access: ReadOnly
+  Value: UTF8
+  Details: value=1, options=[UTF8=1]
+
+GevLinkSpeed
+  Type: Int
+  Access: ReadOnly
+  Value: 1000
+  Details: min=0, max=4294967295, inc=1
+
+GevMACAddress
+  Type: Int
+  Access: ReadOnly
+  Value: 142959155172
+  Details: min=-9223372036854775808, max=9223372036854775807, inc=1
+
+GevSupportedOptionSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: IPConfigurationLLA
+  Details: value=0, options=[IPConfigurationLLA=0, IPConfigurationDHCP=1, IPConfigurationPersistentIP=2, UserDefinedName=3, SerialNumber=4, EventData=5, Event=6, PacketResend=7, WriteMem=8, CommandsConcatenation=9, Ptp=10, ScheduledAction=11, Action=12]
+
+GevSupportedOption
+  Type: Bool
+  Access: ReadOnly
+  Value: true
+
+GevCurrentIPConfigurationLLA
+  Type: Bool
+  Access: ReadOnly
+  Value: true
+
+GevCurrentIPConfigurationDHCP
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+GevCurrentIPConfigurationPersistentIP
+  Type: Bool
+  Access: ReadWrite
+  Value: true
+
+GevCurrentIPAddress
+  Type: Int
+  Access: ReadOnly
+  Value: 3232235531
+  Details: min=0, max=4294967295, inc=1
+
+GevCurrentSubnetMask
+  Type: Int
+  Access: ReadOnly
+  Value: 4294967040
+  Details: min=0, max=4294967295, inc=1
+
+GevCurrentDefaultGateway
+  Type: Int
+  Access: ReadOnly
+  Value: 0
+  Details: min=0, max=4294967295, inc=1
+
+GevFirstURL
+  Type: String
+  Access: ReadOnly
+  Value: Local:ME2P_GIGE_V2.0.51.zip;41a30000;9a24
+  Details: maxLen=41
+
+GevSecondURL
+  Type: String
+  Access: ReadOnly
+  Value: 
+  Details: maxLen=0
+
+GevPersistentIPAddress
+  Type: Int
+  Access: ReadWrite
+  Value: 3232235531
+  Details: min=0, max=4294967295, inc=1
+
+GevPersistentSubnetMask
+  Type: Int
+  Access: ReadWrite
+  Value: 4294967040
+  Details: min=0, max=4294967295, inc=1
+
+GevPersistentDefaultGateway
+  Type: Int
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=4294967295, inc=1
+
+GevMessageChannelCount
+  Type: Int
+  Access: ReadOnly
+  Value: 1
+  Details: min=0, max=4294967295, inc=1
+
+GevStreamChannelCount
+  Type: Int
+  Access: ReadOnly
+  Value: 1
+  Details: min=0, max=4294967295, inc=1
+
+GevHeartbeatTimeout
+  Type: Int
+  Access: ReadWrite
+  Value: 3000
+  Details: min=500, max=3600000, inc=1
+
+GevSCPSPacketSize
+  Type: Int
+  Access: ReadWrite
+  Value: 1500
+  Details: min=512, max=8192, inc=4
+
+GevSCPD
+  Type: Int
+  Access: ReadWrite
+  Value: 80000
+  Details: min=0, max=1059632, inc=8
+
+BandwidthReserve
+  Type: Int
+  Access: ReadWrite
+  Value: 10
+  Details: min=0, max=92, inc=1
+
+GevNumberOfInterfaces
+  Type: Int
+  Access: ReadOnly
+  Value: 1
+  Details: min=0, max=4294967295, inc=1
+
+EstimatedBandwidth
+  Type: Int
+  Access: ReadOnly
+  Value: 15865175
+  Details: min=0, max=4294967295, inc=1
+
+TransferControlMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Basic
+  Details: value=0, options=[Basic=0, UserControlled=1]
+
+TransferOperationMode
+  Type: Enum
+  Access: ReadWrite
+  Value: MultiBlock
+  Details: value=0, options=[MultiBlock=0]
+
+TransferBlockCount
+  Type: Int
+  Access: ReadWrite
+  Value: 1
+  Details: min=1, max=1, inc=1
+
+TransferStart
+  Type: Command
+  Access: NoAccess
+  Value: Not readable
+
+FrameBufferOverwriteActive
+  Type: Bool
+  Access: ReadWrite
+  Value: true
+
+UserSetSelector
+  Type: Enum
+  Access: ReadWrite
+  Value: Default
+  Details: value=0, options=[Default=0, UserSet0=1]
+
+UserSetLoad
+  Type: Command
+  Access: WriteOnly
+  Value: Not readable
+
+UserSetSave
+  Type: Command
+  Access: NoAccess
+  Value: Not readable
+
+UserSetDefault
+  Type: Enum
+  Access: ReadWrite
+  Value: UserSet0
+  Details: value=1, options=[Default=0, UserSet0=1]
+
+ChunkModeActive
+  Type: Bool
+  Access: ReadWrite
+  Value: false
+
+ChunkTimestamp
+  Type: Int
+  Access: NoAccess
+  Value: Not readable
+
+ChunkFrameID
+  Type: Int
+  Access: NoAccess
+  Value: Not readable
+
+ChunkCounterValue
+  Type: Int
+  Access: NoAccess
+  Value: Not readable
+
+ChunkTriggerSource
+  Type: Int
+  Access: NoAccess
+  Value: Not readable
+
+RemoveParameterLimit
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
+StaticDefectCorrection
+  Type: Enum
+  Access: ReadWrite
+  Value: On
+  Details: value=1, options=[Off=0, On=1]
+
+SharpnessMode
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
+Sharpness
+  Type: Float
+  Access: ReadWrite
+  Value: 0
+  Details: min=0, max=3, inc=0
+
+NoiseReductionMode
+  Type: Enum
+  Access: NotImpl
+  Value: Not readable
+
+NoiseReduction
+  Type: Float
+  Access: NotImpl
+  Value: Not readable
+
+FlatFieldCorrection
+  Type: Enum
+  Access: ReadWrite
+  Value: Off
+  Details: value=0, options=[Off=0, On=1]
+
