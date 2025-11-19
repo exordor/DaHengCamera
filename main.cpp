@@ -1,5 +1,7 @@
 #include <array>
+#include <algorithm>
 #include <chrono>
+#include <cctype>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +12,7 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "GxIAPI.h"
@@ -399,6 +402,78 @@ bool DumpFeatures(GX_DEV_HANDLE device, const std::string& path)
     return true;
 }
 
+bool MonitorPtpFeatures(GX_DEV_HANDLE device, int iterations, std::chrono::milliseconds interval)
+{
+    std::vector<GX_FEATURE_NAME> featureNames;
+    if (!FetchFeatureNames(device, featureNames)) {
+        return false;
+    }
+
+    std::vector<std::string> ptpNodes;
+    ptpNodes.reserve(featureNames.size());
+    for (const auto& node : featureNames) {
+        std::string name(node.chFeatureName);
+        if (name.empty()) {
+            continue;
+        }
+        std::string lowered = name;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        if (lowered.rfind("ptp", 0) == 0) {
+            ptpNodes.push_back(name);
+        }
+    }
+
+    if (ptpNodes.empty()) {
+        cerr << "No Ptp* features found on this device." << endl;
+        return false;
+    }
+
+    cout << "Monitoring " << ptpNodes.size() << " Ptp* node(s). Press Ctrl+C to stop." << endl;
+
+    int iteration = 0;
+    while (iterations < 0 || iteration < iterations) {
+        cout << "\n--- PTP snapshot #" << (iteration + 1) << " ---" << endl;
+        if (!CheckStatus("GXSetCommandValue(PtpDataSetLatch)", GXSetCommandValue(device, "PtpDataSetLatch"))) {
+            return false;
+        }
+
+        for (const auto& name : ptpNodes) {
+            GX_FEATURE_TYPE type = GX_FEATURE_INT;
+            GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
+            GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
+            GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
+            if (typeStatus != GX_STATUS_SUCCESS || accessStatus != GX_STATUS_SUCCESS) {
+                CheckStatus((std::string("GXGetFeatureType/NodeAccess ") + name).c_str(),
+                            typeStatus != GX_STATUS_SUCCESS ? typeStatus : accessStatus);
+                continue;
+            }
+
+            std::string value;
+            std::string details;
+            if (!TryReadFeatureValue(device, name, type, access, value, details)) {
+                cout << "  " << name << ": " << value << endl;
+                continue;
+            }
+
+            cout << "  " << name << ": " << value;
+            if (!details.empty()) {
+                cout << " (" << details << ")";
+            }
+            cout << endl;
+        }
+
+        ++iteration;
+        if (iterations >= 0 && iteration >= iterations) {
+            break;
+        }
+        std::this_thread::sleep_for(interval);
+    }
+
+    return true;
+}
+
 struct Options
 {
     uint32_t cameraIndex = 1;
@@ -408,17 +483,25 @@ struct Options
     bool dumpFeatures = true;
     bool dumpPathExplicit = false;
     std::string dumpPath;
+    bool ptpMonitor = false;
+    int ptpMonitorIterations = -1; // negative => run until interrupted
+    double ptpMonitorIntervalSec = 2.0;
 };
 
 void PrintUsage(const char* exe)
 {
-    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME] [--dump-features FILE] [--no-dump-features]\n";
+    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME]\n"
+            "             [--dump-features FILE] [--no-dump-features] [--ptp-monitor]\n"
+            "             [--ptp-monitor-count N] [--ptp-monitor-interval SEC]\n";
     cerr << "  --index N         Select camera by 1-based index (default 1)\n";
     cerr << "  --list-features   Print all available feature nodes\n";
     cerr << "  --no-capture      Skip image capture (useful when only listing)\n";
     cerr << "  --output NAME     Base filename for saved frame (default 'frame')\n";
     cerr << "  --dump-features FILE  Save full feature details to FILE (default auto features_YYYYMMDD_hhmmss.txt)\n";
     cerr << "  --no-dump-features   Do not write the feature detail file\n";
+    cerr << "  --ptp-monitor        Periodically latch and print all Ptp* nodes (default 2 s interval)\n";
+    cerr << "  --ptp-monitor-count N  Limit monitor loop to N samples (default unlimited)\n";
+    cerr << "  --ptp-monitor-interval SEC  Set monitor period in seconds (default 2.0)\n";
 }
 
 bool ParseOptions(int argc, char** argv, Options& options)
@@ -451,6 +534,34 @@ bool ParseOptions(int argc, char** argv, Options& options)
             options.dumpPath = argv[++i];
         } else if (arg == "--no-dump-features") {
             options.dumpFeatures = false;
+        } else if (arg == "--ptp-monitor") {
+            options.ptpMonitor = true;
+        } else if (arg == "--ptp-monitor-count") {
+            if (i + 1 >= argc) {
+                cerr << "--ptp-monitor-count requires a value" << endl;
+                return false;
+            }
+            char* end = nullptr;
+            long value = std::strtol(argv[++i], &end, 10);
+            if (end == nullptr || *end != '\0' || value <= 0) {
+                cerr << "Invalid --ptp-monitor-count" << endl;
+                return false;
+            }
+            options.ptpMonitor = true;
+            options.ptpMonitorIterations = static_cast<int>(value);
+        } else if (arg == "--ptp-monitor-interval") {
+            if (i + 1 >= argc) {
+                cerr << "--ptp-monitor-interval requires a value" << endl;
+                return false;
+            }
+            char* end = nullptr;
+            double value = std::strtod(argv[++i], &end);
+            if (end == nullptr || *end != '\0' || value <= 0.0) {
+                cerr << "Invalid --ptp-monitor-interval" << endl;
+                return false;
+            }
+            options.ptpMonitor = true;
+            options.ptpMonitorIntervalSec = value;
         } else if (arg == "--output") {
             if (i + 1 >= argc) {
                 cerr << "--output requires a value" << endl;
@@ -571,6 +682,14 @@ int main(int argc, char** argv)
             return 1;
         }
         cout << "Feature details saved to " << options.dumpPath << endl;
+    }
+
+    if (options.ptpMonitor) {
+        const auto interval = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::duration<double>(options.ptpMonitorIntervalSec));
+        if (!MonitorPtpFeatures(device.handle, options.ptpMonitorIterations, interval)) {
+            return 1;
+        }
     }
 
     if (!options.captureFrame) {
