@@ -1,8 +1,10 @@
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -21,6 +23,31 @@ namespace
 constexpr uint32_t kDiscoveryTimeoutMs = 1000;
 constexpr uint32_t kGrabTimeoutMs = 5000;
 constexpr uint32_t kDefaultFeatureCapacity = 512;
+
+std::string MakeTimestampedFilename(const std::string& prefix, const std::string& extension)
+{
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmValue {};
+#if defined(_WIN32)
+    localtime_s(&tmValue, &t);
+#else
+    localtime_r(&t, &tmValue);
+#endif
+    char buffer[64];
+    std::snprintf(buffer,
+                  sizeof(buffer),
+                  "%s_%04d%02d%02d_%02d%02d%02d.%s",
+                  prefix.c_str(),
+                  tmValue.tm_year + 1900,
+                  tmValue.tm_mon + 1,
+                  tmValue.tm_mday,
+                  tmValue.tm_hour,
+                  tmValue.tm_min,
+                  tmValue.tm_sec,
+                  extension.c_str());
+    return buffer;
+}
 
 std::string GetLastErrorText(GX_STATUS fallback)
 {
@@ -378,18 +405,20 @@ struct Options
     bool listFeatures = false;
     bool captureFrame = true;
     std::string outputBase = "frame";
-    bool dumpFeatures = false;
-    std::string dumpPath = "features.txt";
+    bool dumpFeatures = true;
+    bool dumpPathExplicit = false;
+    std::string dumpPath;
 };
 
 void PrintUsage(const char* exe)
 {
-    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME] [--dump-features FILE]\n";
+    cerr << "Usage: " << exe << " [--index N] [--list-features] [--no-capture] [--output NAME] [--dump-features FILE] [--no-dump-features]\n";
     cerr << "  --index N         Select camera by 1-based index (default 1)\n";
     cerr << "  --list-features   Print all available feature nodes\n";
     cerr << "  --no-capture      Skip image capture (useful when only listing)\n";
     cerr << "  --output NAME     Base filename for saved frame (default 'frame')\n";
-    cerr << "  --dump-features FILE  Save full feature details to FILE\n";
+    cerr << "  --dump-features FILE  Save full feature details to FILE (default auto features_YYYYMMDD_hhmmss.txt)\n";
+    cerr << "  --no-dump-features   Do not write the feature detail file\n";
 }
 
 bool ParseOptions(int argc, char** argv, Options& options)
@@ -418,7 +447,10 @@ bool ParseOptions(int argc, char** argv, Options& options)
                 return false;
             }
             options.dumpFeatures = true;
+            options.dumpPathExplicit = true;
             options.dumpPath = argv[++i];
+        } else if (arg == "--no-dump-features") {
+            options.dumpFeatures = false;
         } else if (arg == "--output") {
             if (i + 1 >= argc) {
                 cerr << "--output requires a value" << endl;
@@ -467,6 +499,10 @@ int main(int argc, char** argv)
     Options options;
     if (!ParseOptions(argc, argv, options)) {
         return 1;
+    }
+
+    if (options.dumpFeatures && !options.dumpPathExplicit) {
+        options.dumpPath = MakeTimestampedFilename("features", "txt");
     }
 
     if (!CheckStatus("GXInitLib", GXInitLib())) {
