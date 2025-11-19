@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Camera Dashboard</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 0;
+      padding: 1.5rem;
+      background: #090c10;
+      color: #f5f6f7;
+      min-height: 100vh;
+    }
+    h1 { margin-top: 0; }
+    .card {
+      background: #131821;
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 10px 35px rgba(0,0,0,0.35);
+    }
+    .card + .card { margin-top: 1.5rem; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    label { font-weight: 600; }
+    input[type="number"],
+    input[type="text"] {
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #2b3243;
+      background: #0f1420;
+      color: #f5f6f7;
+    }
+    input[type="number"] { width: 6rem; }
+    input[type="text"] { min-width: 12rem; }
+    button {
+      border: none;
+      border-radius: 6px;
+      background: #2f7cf7;
+      color: white;
+      font-weight: 600;
+      padding: 0.5rem 0.9rem;
+      cursor: pointer;
+      transition: opacity 0.2s ease;
+    }
+    button.secondary { background: #35425d; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.75rem;
+    }
+    th, td {
+      padding: 0.65rem 0.5rem;
+      border-bottom: 1px solid #232a3c;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.05em; color: #8f98b2; }
+    tbody tr:hover { background: rgba(47,124,247,0.08); }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-weight: 600;
+    }
+    .status-dot {
+      width: 0.75rem;
+      height: 0.75rem;
+      border-radius: 999px;
+      display: inline-block;
+    }
+    .ok { background: #2add77; }
+    .warn { background: #f5a524; }
+    .error { background: #f44336; }
+    .timestamp { color: #8f98b2; font-size: 0.9rem; }
+    .details { color: #9fb2d1; font-size: 0.85rem; }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: inherit;
+    }
+    .table-wrapper {
+      overflow-x: auto;
+      max-height: 60vh;
+    }
+    .badge {
+      padding: 0.2rem 0.5rem;
+      border-radius: 999px;
+      background: #1e2435;
+      font-size: 0.85rem;
+      color: #9fb2d1;
+    }
+  </style>
+</head>
+<body>
+  <h1>Camera Telemetry Dashboard</h1>
+
+  <div class="card" id="ptpCard">
+    <h2>PTP Monitor</h2>
+    <div class="controls">
+      <span class="status" id="ptpStatus">
+        <span class="status-dot warn"></span>
+        <span id="ptpStatusText">Idle</span>
+      </span>
+      <span class="timestamp" id="ptpLastUpdated">Last update: never</span>
+      <label for="intervalInput">Interval (ms)</label>
+      <input type="number" id="intervalInput" min="250" step="250" value="2000" />
+      <button id="toggleButton">Pause</button>
+      <button class="secondary" id="refreshButton">Refresh now</button>
+    </div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>PTP Field</th>
+            <th>Value</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="ptpTableBody">
+          <tr><td colspan="3">No data yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" id="featuresCard">
+    <h2>Feature Explorer</h2>
+    <div class="controls">
+      <span class="status" id="featureStatus">
+        <span class="status-dot warn"></span>
+        <span id="featureStatusText">Idle</span>
+      </span>
+      <span class="timestamp" id="featureLastUpdated">Last refresh: never</span>
+      <span class="badge" id="featureCount">0 features</span>
+      <label for="featureFilter">Filter</label>
+      <input type="text" id="featureFilter" placeholder="Name, type, access..." />
+      <button class="secondary" id="featureRefreshButton">Refresh features</button>
+    </div>
+    <div class="table-wrapper" style="max-height: 70vh;">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Access</th>
+            <th>Value</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody id="featureTableBody">
+          <tr><td colspan="5">No data yet</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    // PTP elements
+    const ptpStatusDot = document.querySelector('#ptpStatus .status-dot');
+    const ptpStatusText = document.getElementById('ptpStatusText');
+    const ptpLastUpdated = document.getElementById('ptpLastUpdated');
+    const ptpTableBody = document.getElementById('ptpTableBody');
+    const intervalInput = document.getElementById('intervalInput');
+    const toggleButton = document.getElementById('toggleButton');
+    const refreshButton = document.getElementById('refreshButton');
+
+    // Feature elements
+    const featureStatusDot = document.querySelector('#featureStatus .status-dot');
+    const featureStatusText = document.getElementById('featureStatusText');
+    const featureLastUpdated = document.getElementById('featureLastUpdated');
+    const featureCountEl = document.getElementById('featureCount');
+    const featureFilterInput = document.getElementById('featureFilter');
+    const featureRefreshButton = document.getElementById('featureRefreshButton');
+    const featureTableBody = document.getElementById('featureTableBody');
+
+    let ptpTimerId = null;
+    let ptpIsRunning = true;
+    let featureEntries = [];
+
+    function setStatus(dotEl, textEl, state, message) {
+      dotEl.className = 'status-dot ' + state;
+      textEl.textContent = message;
+    }
+
+    function renderPtpTable(entries) {
+      if (!entries || !entries.length) {
+        ptpTableBody.innerHTML = '<tr><td colspan="3">No PTP nodes reported.</td></tr>';
+        return;
+      }
+      ptpTableBody.innerHTML = entries.map(entry => {
+        const safeName = entry.name || 'Unknown';
+        const safeValue = entry.value ?? '';
+        const safeDetails = entry.details ?? '';
+        return `
+          <tr>
+            <td>${safeName}</td>
+            <td><pre>${safeValue}</pre></td>
+            <td class="details"><pre>${safeDetails}</pre></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function fetchPtpSnapshot() {
+      setStatus(ptpStatusDot, ptpStatusText, 'warn', 'Updating…');
+      try {
+        const response = await fetch('/api/ptp', { cache: 'no-store' });
+        if (!response.ok) {
+          const payload = await response.text();
+          throw new Error(payload || `HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        renderPtpTable(data.entries || []);
+        const ts = data.timestamp ? new Date(data.timestamp) : new Date();
+        ptpLastUpdated.textContent = `Last update: ${ts.toLocaleString()}`;
+        setStatus(ptpStatusDot, ptpStatusText, 'ok', `Updated ${data.entries ? data.entries.length : 0} nodes`);
+      } catch (error) {
+        console.error(error);
+        setStatus(ptpStatusDot, ptpStatusText, 'error', 'Update failed');
+        ptpLastUpdated.textContent = `Last error: ${new Date().toLocaleTimeString()} (${error.message})`;
+      }
+    }
+
+    function schedulePtpPolling() {
+      clearInterval(ptpTimerId);
+      if (!ptpIsRunning) {
+        ptpTimerId = null;
+        return;
+      }
+      const interval = Math.max(250, Number(intervalInput.value) || 2000);
+      ptpTimerId = setInterval(fetchPtpSnapshot, interval);
+    }
+
+    toggleButton.addEventListener('click', () => {
+      ptpIsRunning = !ptpIsRunning;
+      toggleButton.textContent = ptpIsRunning ? 'Pause' : 'Resume';
+      setStatus(ptpStatusDot, ptpStatusText, 'warn', ptpIsRunning ? 'Updating…' : 'Paused');
+      if (ptpIsRunning) {
+        fetchPtpSnapshot();
+      }
+      schedulePtpPolling();
+    });
+
+    refreshButton.addEventListener('click', () => {
+      fetchPtpSnapshot();
+    });
+
+    intervalInput.addEventListener('change', schedulePtpPolling);
+
+    function renderFeatureTable() {
+      if (!featureEntries.length) {
+        featureTableBody.innerHTML = '<tr><td colspan="5">No features reported.</td></tr>';
+        return;
+      }
+      const term = (featureFilterInput.value || '').trim().toLowerCase();
+      const filtered = featureEntries.filter(entry => {
+        if (!term) {
+          return true;
+        }
+        return [entry.name, entry.type, entry.access, entry.value, entry.details]
+          .some(value => (value || '').toLowerCase().includes(term));
+      });
+      featureTableBody.innerHTML = filtered.map(entry => `
+        <tr>
+          <td>${entry.name}</td>
+          <td>${entry.type}</td>
+          <td>${entry.access}</td>
+          <td><pre>${entry.value ?? ''}</pre></td>
+          <td class="details"><pre>${entry.details ?? ''}</pre></td>
+        </tr>
+      `).join('') || '<tr><td colspan="5">No features match the current filter.</td></tr>';
+    }
+
+    async function fetchFeatures(showSpinner = true) {
+      if (showSpinner) {
+        setStatus(featureStatusDot, featureStatusText, 'warn', 'Fetching…');
+      }
+      try {
+        const response = await fetch('/api/features', { cache: 'no-store' });
+        if (!response.ok) {
+          const payload = await response.text();
+          throw new Error(payload || `HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        featureEntries = data.features || [];
+        featureCountEl.textContent = `${featureEntries.length} features`;
+        renderFeatureTable();
+        const ts = data.timestamp ? new Date(data.timestamp) : new Date();
+        featureLastUpdated.textContent = `Last refresh: ${ts.toLocaleString()}`;
+        setStatus(featureStatusDot, featureStatusText, 'ok', 'Features updated');
+      } catch (error) {
+        console.error(error);
+        setStatus(featureStatusDot, featureStatusText, 'error', 'Fetch failed');
+        featureLastUpdated.textContent = `Last error: ${new Date().toLocaleTimeString()} (${error.message})`;
+      }
+    }
+
+    featureRefreshButton.addEventListener('click', () => fetchFeatures(true));
+    featureFilterInput.addEventListener('input', () => renderFeatureTable());
+
+    // Initial load
+    fetchPtpSnapshot();
+    schedulePtpPolling();
+    fetchFeatures(true);
+  </script>
+</body>
+</html>

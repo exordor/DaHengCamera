@@ -36,6 +36,8 @@ Run `./camera_test --help` for the exact syntax. The most relevant flags are sum
 | `--ptp-monitor` | Enable PTP monitoring (defaults to endless loop every 2 s).
 | `--ptp-monitor-count N` | Limit the monitor loop to `N` snapshots.
 | `--ptp-monitor-interval SEC` | Change the snapshot interval (seconds).
+| `--ptp-json` | Emit one JSON snapshot of all `Ptp*` nodes and exit.
+| `--features-json` | Emit one JSON snapshot describing every feature node and exit.
 
 ### Common workflows
 
@@ -62,6 +64,21 @@ Monitor the camera's IEEE-1588/PTP status ten times at 1-second intervals:
 ```bash
 ./camera_test --ptp-monitor --ptp-monitor-count 10 --ptp-monitor-interval 1 --no-capture --no-dump-features
 ```
+
+## Realtime web dashboard
+
+`features_web.py` wraps the binary with a tiny HTTP server that exposes `/api/ptp` and `/api/features`, plus a combined dashboard at `web/index.html`.
+
+```bash
+./camera_test --help   # make sure the binary is built first
+python3 features_web.py 0.0.0.0 8000
+# Visit http://localhost:8000/ in your browser
+```
+
+- The top card polls `/api/ptp`, which internally runs `./camera_test --ptp-json --no-capture --no-dump-features` on each request.
+- The feature explorer calls `/api/features` (which runs `./camera_test --features-json --no-capture --no-dump-features`) and lets you filter/search client-side.
+- Use the interval input to tune PTP polling, **Pause** to freeze, and the **Refresh features** button whenever you need a fresh feature dump.
+- If any API returns an error (e.g., camera disconnected), the banner turns red and shows the stderr snippet for quick diagnosis.
 
 ## Generated files
 

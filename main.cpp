@@ -352,6 +352,183 @@ bool TryReadFeatureValue(GX_DEV_HANDLE device,
     }
 }
 
+struct PtpEntry
+{
+    std::string name;
+    std::string value;
+    std::string details;
+};
+
+struct FeatureEntry
+{
+    std::string name;
+    std::string type;
+    std::string access;
+    std::string value;
+    std::string details;
+};
+
+std::string JsonEscape(const std::string& text)
+{
+    std::ostringstream oss;
+    for (unsigned char ch : text) {
+        switch (ch) {
+        case '"':
+            oss << "\\\"";
+            break;
+        case '\\':
+            oss << "\\\\";
+            break;
+        case '\b':
+            oss << "\\b";
+            break;
+        case '\f':
+            oss << "\\f";
+            break;
+        case '\n':
+            oss << "\\n";
+            break;
+        case '\r':
+            oss << "\\r";
+            break;
+        case '\t':
+            oss << "\\t";
+            break;
+        default:
+            if (ch < 0x20) {
+                std::ostringstream hex;
+                hex << std::hex << std::uppercase << std::setw(4) << std::setfill('0') << static_cast<int>(ch);
+                oss << "\\u" << hex.str();
+            } else {
+                oss << static_cast<char>(ch);
+            }
+            break;
+        }
+    }
+    return oss.str();
+}
+
+bool GetPtpNodeNames(GX_DEV_HANDLE device, std::vector<std::string>& ptpNodes)
+{
+    std::vector<GX_FEATURE_NAME> featureNames;
+    if (!FetchFeatureNames(device, featureNames)) {
+        return false;
+    }
+
+    ptpNodes.clear();
+    ptpNodes.reserve(featureNames.size());
+    for (const auto& node : featureNames) {
+        std::string name(node.chFeatureName);
+        if (name.empty()) {
+            continue;
+        }
+        std::string lowered = name;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        if (lowered.rfind("ptp", 0) == 0) {
+            ptpNodes.push_back(name);
+        }
+    }
+
+    if (ptpNodes.empty()) {
+        cerr << "No Ptp* features found on this device." << endl;
+        return false;
+    }
+    return true;
+}
+
+bool CollectPtpSnapshot(GX_DEV_HANDLE device,
+                        const std::vector<std::string>& ptpNodes,
+                        std::vector<PtpEntry>& entries)
+{
+    if (ptpNodes.empty()) {
+        cerr << "CollectPtpSnapshot called with no PTP nodes." << endl;
+        return false;
+    }
+
+    if (!CheckStatus("GXSetCommandValue(PtpDataSetLatch)", GXSetCommandValue(device, "PtpDataSetLatch"))) {
+        return false;
+    }
+
+    entries.clear();
+    entries.reserve(ptpNodes.size());
+
+    for (const auto& name : ptpNodes) {
+        GX_FEATURE_TYPE type = GX_FEATURE_INT;
+        GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
+        GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
+        GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
+        if (typeStatus != GX_STATUS_SUCCESS || accessStatus != GX_STATUS_SUCCESS) {
+            CheckStatus((std::string("GXGetFeatureType/NodeAccess ") + name).c_str(),
+                        typeStatus != GX_STATUS_SUCCESS ? typeStatus : accessStatus);
+            continue;
+        }
+
+        std::string value;
+        std::string details;
+        TryReadFeatureValue(device, name, type, access, value, details);
+        entries.push_back(PtpEntry {name, value, details});
+    }
+
+    return true;
+}
+
+std::string BuildIsoTimestamp()
+{
+    const auto now = std::chrono::system_clock::now();
+    const std::time_t t = std::chrono::system_clock::to_time_t(now);
+    std::tm tmValue {};
+#if defined(_WIN32)
+    localtime_s(&tmValue, &t);
+#else
+    localtime_r(&t, &tmValue);
+#endif
+    char buffer[32];
+    std::snprintf(buffer,
+                  sizeof(buffer),
+                  "%04d-%02d-%02dT%02d:%02d:%02d",
+                  tmValue.tm_year + 1900,
+                  tmValue.tm_mon + 1,
+                  tmValue.tm_mday,
+                  tmValue.tm_hour,
+                  tmValue.tm_min,
+                  tmValue.tm_sec);
+    return buffer;
+}
+
+bool OutputPtpSnapshotAsJson(GX_DEV_HANDLE device)
+{
+    std::vector<std::string> ptpNodes;
+    if (!GetPtpNodeNames(device, ptpNodes)) {
+        return false;
+    }
+
+    std::vector<PtpEntry> entries;
+    if (!CollectPtpSnapshot(device, ptpNodes, entries)) {
+        return false;
+    }
+
+    cout << "{\n";
+    cout << "  \"timestamp\": \"" << JsonEscape(BuildIsoTimestamp()) << "\",\n";
+    cout << "  \"count\": " << entries.size() << ",\n";
+    cout << "  \"entries\": [\n";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
+        cout << "    {\"name\":\"" << JsonEscape(entry.name)
+             << "\",\"value\":\"" << JsonEscape(entry.value)
+             << "\",\"details\":\"" << JsonEscape(entry.details) << "\"}";
+        if (i + 1 < entries.size()) {
+            cout << ",";
+        }
+        cout << "\n";
+    }
+    cout << "  ]\n";
+    cout << "}\n";
+
+    return true;
+}
+
 bool DumpFeatures(GX_DEV_HANDLE device, const std::string& path)
 {
     std::vector<GX_FEATURE_NAME> featureNames;
@@ -402,64 +579,86 @@ bool DumpFeatures(GX_DEV_HANDLE device, const std::string& path)
     return true;
 }
 
-bool MonitorPtpFeatures(GX_DEV_HANDLE device, int iterations, std::chrono::milliseconds interval)
+bool OutputFeaturesAsJson(GX_DEV_HANDLE device)
 {
     std::vector<GX_FEATURE_NAME> featureNames;
     if (!FetchFeatureNames(device, featureNames)) {
         return false;
     }
 
-    std::vector<std::string> ptpNodes;
-    ptpNodes.reserve(featureNames.size());
+    std::vector<FeatureEntry> entries;
+    entries.reserve(featureNames.size());
+
     for (const auto& node : featureNames) {
         std::string name(node.chFeatureName);
         if (name.empty()) {
             continue;
         }
-        std::string lowered = name;
-        std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char ch) {
-            return static_cast<char>(std::tolower(ch));
-        });
-        if (lowered.rfind("ptp", 0) == 0) {
-            ptpNodes.push_back(name);
+
+        GX_FEATURE_TYPE type = GX_FEATURE_INT;
+        GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
+        GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
+        GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
+        if (typeStatus != GX_STATUS_SUCCESS) {
+            CheckStatus((std::string("GXGetFeatureType ") + name).c_str(), typeStatus);
         }
+        if (accessStatus != GX_STATUS_SUCCESS) {
+            CheckStatus((std::string("GXGetNodeAccessMode ") + name).c_str(), accessStatus);
+        }
+
+        std::string value;
+        std::string details;
+        TryReadFeatureValue(device, name, type, access, value, details);
+
+        entries.push_back(FeatureEntry {name,
+                                        DescribeFeatureType(type),
+                                        DescribeAccessMode(access),
+                                        value,
+                                        details});
     }
 
-    if (ptpNodes.empty()) {
-        cerr << "No Ptp* features found on this device." << endl;
+    cout << "{\n";
+    cout << "  \"timestamp\": \"" << JsonEscape(BuildIsoTimestamp()) << "\",\n";
+    cout << "  \"count\": " << entries.size() << ",\n";
+    cout << "  \"features\": [\n";
+    for (size_t i = 0; i < entries.size(); ++i) {
+        const auto& entry = entries[i];
+        cout << "    {\"name\":\"" << JsonEscape(entry.name)
+             << "\",\"type\":\"" << JsonEscape(entry.type)
+             << "\",\"access\":\"" << JsonEscape(entry.access)
+               << "\",\"value\":\"" << JsonEscape(entry.value)
+             << "\",\"details\":\"" << JsonEscape(entry.details) << "\"}";
+        if (i + 1 < entries.size()) {
+            cout << ",";
+        }
+        cout << "\n";
+    }
+    cout << "  ]\n";
+    cout << "}\n";
+
+    return true;
+}
+
+bool MonitorPtpFeatures(GX_DEV_HANDLE device, int iterations, std::chrono::milliseconds interval)
+{
+    std::vector<std::string> ptpNodes;
+    if (!GetPtpNodeNames(device, ptpNodes)) {
         return false;
     }
 
     cout << "Monitoring " << ptpNodes.size() << " Ptp* node(s). Press Ctrl+C to stop." << endl;
 
     int iteration = 0;
+    std::vector<PtpEntry> snapshot;
     while (iterations < 0 || iteration < iterations) {
         cout << "\n--- PTP snapshot #" << (iteration + 1) << " ---" << endl;
-        if (!CheckStatus("GXSetCommandValue(PtpDataSetLatch)", GXSetCommandValue(device, "PtpDataSetLatch"))) {
+        if (!CollectPtpSnapshot(device, ptpNodes, snapshot)) {
             return false;
         }
-
-        for (const auto& name : ptpNodes) {
-            GX_FEATURE_TYPE type = GX_FEATURE_INT;
-            GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
-            GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
-            GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
-            if (typeStatus != GX_STATUS_SUCCESS || accessStatus != GX_STATUS_SUCCESS) {
-                CheckStatus((std::string("GXGetFeatureType/NodeAccess ") + name).c_str(),
-                            typeStatus != GX_STATUS_SUCCESS ? typeStatus : accessStatus);
-                continue;
-            }
-
-            std::string value;
-            std::string details;
-            if (!TryReadFeatureValue(device, name, type, access, value, details)) {
-                cout << "  " << name << ": " << value << endl;
-                continue;
-            }
-
-            cout << "  " << name << ": " << value;
-            if (!details.empty()) {
-                cout << " (" << details << ")";
+        for (const auto& entry : snapshot) {
+            cout << "  " << entry.name << ": " << entry.value;
+            if (!entry.details.empty()) {
+                cout << " (" << entry.details << ")";
             }
             cout << endl;
         }
@@ -486,6 +685,9 @@ struct Options
     bool ptpMonitor = false;
     int ptpMonitorIterations = -1; // negative => run until interrupted
     double ptpMonitorIntervalSec = 2.0;
+    bool ptpJson = false;
+    bool featuresJson = false;
+    bool quiet = false;
 };
 
 void PrintUsage(const char* exe)
@@ -502,6 +704,9 @@ void PrintUsage(const char* exe)
     cerr << "  --ptp-monitor        Periodically latch and print all Ptp* nodes (default 2 s interval)\n";
     cerr << "  --ptp-monitor-count N  Limit monitor loop to N samples (default unlimited)\n";
     cerr << "  --ptp-monitor-interval SEC  Set monitor period in seconds (default 2.0)\n";
+    cerr << "  --ptp-json           Emit a single JSON snapshot of all Ptp* nodes and exit\n";
+    cerr << "  --features-json      Emit a single JSON snapshot of every feature node and exit\n";
+    cerr << "  --quiet              Suppress informational console output\n";
 }
 
 bool ParseOptions(int argc, char** argv, Options& options)
@@ -562,6 +767,12 @@ bool ParseOptions(int argc, char** argv, Options& options)
             }
             options.ptpMonitor = true;
             options.ptpMonitorIntervalSec = value;
+        } else if (arg == "--ptp-json") {
+            options.ptpJson = true;
+        } else if (arg == "--features-json") {
+            options.featuresJson = true;
+        } else if (arg == "--quiet") {
+            options.quiet = true;
         } else if (arg == "--output") {
             if (i + 1 >= argc) {
                 cerr << "--output requires a value" << endl;
@@ -612,6 +823,10 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    if (options.ptpJson || options.featuresJson) {
+        options.quiet = true;
+    }
+
     if (options.dumpFeatures && !options.dumpPathExplicit) {
         options.dumpPath = MakeTimestampedFilename("features", "txt");
     }
@@ -654,7 +869,9 @@ int main(int argc, char** argv)
     if (!CheckStatus("GXGetAllDeviceBaseInfo", infoStatus)) {
         return 1;
     }
-    PrintDeviceTable(devices);
+    if (!options.quiet) {
+        PrintDeviceTable(devices);
+    }
 
     // Open the requested camera via index (1-based per SDK docs).
     std::array<char, 16> indexStr {};
@@ -682,6 +899,20 @@ int main(int argc, char** argv)
             return 1;
         }
         cout << "Feature details saved to " << options.dumpPath << endl;
+    }
+
+    if (options.featuresJson) {
+        if (!OutputFeaturesAsJson(device.handle)) {
+            return 1;
+        }
+        return 0;
+    }
+
+    if (options.ptpJson) {
+        if (!OutputPtpSnapshotAsJson(device.handle)) {
+            return 1;
+        }
+        return 0;
     }
 
     if (options.ptpMonitor) {
