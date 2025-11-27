@@ -108,6 +108,26 @@
     .toggle input {
       width: auto;
     }
+    select {
+      padding: 0.35rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #2b3243;
+      background: #0f1420;
+      color: #f5f6f7;
+    }
+    .value-stack { display: flex; flex-direction: column; gap: 0.35rem; }
+    .value-stack pre { margin: 0; }
+    .edit-field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+    .readonly { color: #8f98b2; }
+    .pill {
+      display: inline-block;
+      padding: 0.1rem 0.5rem;
+      border-radius: 999px;
+      background: #1e2435;
+      color: #9fb2d1;
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
   </style>
 </head>
 <body>
@@ -168,11 +188,12 @@
             <th>Type</th>
             <th>Access</th>
             <th>Value</th>
+            <th>Update</th>
             <th>Details</th>
           </tr>
         </thead>
         <tbody id="featureTableBody">
-          <tr><td colspan="5">No data yet</td></tr>
+          <tr><td colspan="6">No data yet</td></tr>
         </tbody>
       </table>
     </div>
@@ -277,7 +298,7 @@
 
     function renderFeatureTable() {
       if (!featureEntries.length) {
-        featureTableBody.innerHTML = '<tr><td colspan="5">No features reported.</td></tr>';
+        featureTableBody.innerHTML = '<tr><td colspan="6">No features reported.</td></tr>';
         return;
       }
       const term = (featureFilterInput.value || '').trim().toLowerCase();
@@ -289,19 +310,163 @@
           .some(value => (value || '').toLowerCase().includes(term));
       });
       featureTableBody.innerHTML = filtered.map(entry => `
-        <tr>
+        <tr data-feature="${escapeAttr(entry.name)}">
           <td>${entry.name}</td>
           <td>${entry.type}</td>
           <td>${entry.access}</td>
           <td><pre>${entry.value ?? ''}</pre></td>
+          <td>${renderUpdateCell(entry)}</td>
           <td class="details"><pre>${entry.details ?? ''}</pre></td>
         </tr>
-      `).join('') || '<tr><td colspan="5">No features match the current filter.</td></tr>';
+      `).join('') || '<tr><td colspan="6">No features match the current filter.</td></tr>';
     }
 
     function parseBool(value) {
       const token = (value || '').toString().trim().toLowerCase();
       return token === '1' || token === 'true' || token === 'on' || token === 'enable';
+    }
+
+    function isWritable(entry) {
+      const access = (entry.access || '').toLowerCase();
+      return access.includes('write');
+    }
+
+    function parseNumericHints(details) {
+      if (!details) {
+        return { min: null, max: null, inc: null };
+      }
+      const minMatch = details.match(/min=([-0-9.eE+]+)/);
+      const maxMatch = details.match(/max=([-0-9.eE+]+)/);
+      const incMatch = details.match(/inc=([-0-9.eE+]+)/);
+      const toNumber = (token) => {
+        const value = Number(token);
+        return Number.isFinite(value) ? value : null;
+      };
+      return {
+        min: minMatch ? toNumber(minMatch[1]) : null,
+        max: maxMatch ? toNumber(maxMatch[1]) : null,
+        inc: incMatch ? toNumber(incMatch[1]) : null,
+      };
+    }
+
+    function parseEnumOptions(details) {
+      if (!details) {
+        return [];
+      }
+      const match = details.match(/options=\[(.+)\]/i);
+      if (!match) {
+        return [];
+      }
+      return match[1].split(',').map(token => {
+        const parts = token.split('=');
+        if (parts.length < 2) {
+          return null;
+        }
+        const label = parts[0].trim();
+        const value = parts[1].trim();
+        if (!value) {
+          return null;
+        }
+        return { label: label || value, value };
+      }).filter(Boolean);
+    }
+
+    function escapeAttr(value) {
+      return (value ?? '').toString()
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;');
+    }
+
+    function escapeHtml(value) {
+      return (value ?? '').toString()
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderUpdateCell(entry) {
+      const type = (entry.type || '').toLowerCase();
+      const writable = isWritable(entry) || type === 'command';
+      if (!writable) {
+        return '<span class="pill">Read-only</span>';
+      }
+
+      if (type === 'command') {
+        return `<div class="edit-field">
+          <button data-action="command" data-name="${escapeAttr(entry.name)}">Run</button>
+        </div>`;
+      }
+
+      if (type === 'bool') {
+        const checked = parseBool(entry.value);
+        return `<div class="edit-field">
+          <label class="toggle">
+            <input type="checkbox"
+                   data-input-for="${escapeAttr(entry.name)}"
+                   data-type="bool"
+                   data-name="${escapeAttr(entry.name)}"
+                   data-auto-apply="true"
+                   ${checked ? 'checked' : ''} />
+            <span>${checked ? 'true' : 'false'}</span>
+          </label>
+        </div>`;
+      }
+
+      if (type === 'enum') {
+        const options = parseEnumOptions(entry.details);
+        if (options.length) {
+          const optionsHtml = options.map(opt => {
+            const isSelected = opt.value === entry.value || opt.label === entry.value;
+            return `<option value="${escapeAttr(opt.value)}" ${isSelected ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`;
+          }).join('');
+          return `<div class="edit-field">
+            <select data-input-for="${escapeAttr(entry.name)}" data-name="${escapeAttr(entry.name)}" data-type="enum">
+              ${optionsHtml}
+            </select>
+            <button data-action="apply" data-name="${escapeAttr(entry.name)}" data-type="enum">Apply</button>
+          </div>`;
+        }
+        return `<div class="edit-field">
+          <input type="text"
+                 data-input-for="${escapeAttr(entry.name)}"
+                 data-name="${escapeAttr(entry.name)}"
+                 data-type="enum"
+                 placeholder="Numeric enum value"
+                 value="${escapeAttr(entry.value ?? '')}" />
+          <button data-action="apply" data-name="${escapeAttr(entry.name)}" data-type="enum">Apply</button>
+        </div>`;
+      }
+
+      if (type === 'string') {
+        return `<div class="edit-field">
+          <input type="text"
+                 data-input-for="${escapeAttr(entry.name)}"
+                 data-name="${escapeAttr(entry.name)}"
+                 data-type="string"
+                 value="${escapeAttr(entry.value ?? '')}" />
+          <button data-action="apply" data-name="${escapeAttr(entry.name)}" data-type="string">Apply</button>
+        </div>`;
+      }
+
+      const numericHints = parseNumericHints(entry.details);
+      const minAttr = numericHints.min !== null ? `min="${numericHints.min}"` : '';
+      const maxAttr = numericHints.max !== null ? `max="${numericHints.max}"` : '';
+      const stepAttr = numericHints.inc !== null && type === 'int'
+        ? `step="${numericHints.inc}"`
+        : `step="${type === 'float' ? 'any' : '1'}"`;
+
+      return `<div class="edit-field">
+        <input type="number"
+               ${minAttr}
+               ${maxAttr}
+               ${stepAttr}
+               data-input-for="${escapeAttr(entry.name)}"
+               data-name="${escapeAttr(entry.name)}"
+               data-type="${escapeAttr(type)}"
+               value="${escapeAttr(entry.value ?? '')}" />
+        <button data-action="apply" data-name="${escapeAttr(entry.name)}" data-type="${escapeAttr(type)}">Apply</button>
+      </div>`;
     }
 
     function syncPtpToggle() {
@@ -397,6 +562,92 @@
 
     featureRefreshButton.addEventListener('click', () => fetchFeatures(true));
     featureFilterInput.addEventListener('input', () => renderFeatureTable());
+
+    async function applyFeatureUpdate(name, type, sourceInput) {
+      if (!name) {
+        return;
+      }
+      const row = sourceInput ? sourceInput.closest('tr') : null;
+      const controls = row ? Array.from(row.querySelectorAll('input, button, select')) : [];
+      const disableControls = (flag) => controls.forEach(el => { el.disabled = flag; });
+      let value;
+      try {
+        if (type === 'command') {
+          value = 'run';
+        } else if (!sourceInput) {
+          throw new Error('Missing input for update');
+        } else if (type === 'bool') {
+          value = sourceInput.checked;
+        } else if (type === 'int') {
+          const raw = sourceInput.value;
+          if (raw === '') {
+            throw new Error('Enter an integer value');
+          }
+          value = Number(raw);
+          if (!Number.isInteger(value)) {
+            throw new Error('Enter an integer value');
+          }
+        } else if (type === 'float') {
+          const raw = sourceInput.value;
+          if (raw === '') {
+            throw new Error('Enter a numeric value');
+          }
+          value = Number(raw);
+          if (!Number.isFinite(value)) {
+            throw new Error('Enter a numeric value');
+          }
+        } else if (type === 'enum') {
+          value = sourceInput.value;
+          if (value === '') {
+            throw new Error('Enter an enum value');
+          }
+        } else {
+          value = sourceInput.value;
+        }
+      } catch (err) {
+        setStatus(featureStatusDot, featureStatusText, 'error', err.message);
+        return;
+      }
+
+      disableControls(true);
+      setStatus(featureStatusDot, featureStatusText, 'warn', `Updating ${name}…`);
+      try {
+        const data = await setFeatureOnServer(name, value);
+        featureEntries = data.features || featureEntries;
+        featureCountEl.textContent = `${featureEntries.length} features`;
+        renderFeatureTable();
+        syncPtpToggle();
+        const ts = data.timestamp ? new Date(data.timestamp) : new Date();
+        featureLastUpdated.textContent = `Last refresh: ${ts.toLocaleString()}`;
+        setStatus(featureStatusDot, featureStatusText, 'ok', `${name} updated`);
+      } catch (error) {
+        console.error(error);
+        setStatus(featureStatusDot, featureStatusText, 'error', `Failed to update ${name} (${error.message})`);
+      } finally {
+        disableControls(false);
+      }
+    }
+
+    featureTableBody.addEventListener('click', event => {
+      const target = event.target;
+      const action = target.dataset.action;
+      if (action === 'apply') {
+        const type = (target.dataset.type || '').toLowerCase();
+        const row = target.closest('tr');
+        const input = row ? row.querySelector('[data-input-for]') : null;
+        applyFeatureUpdate(target.dataset.name, type, input);
+      } else if (action === 'command') {
+        applyFeatureUpdate(target.dataset.name, 'command', target);
+      }
+    });
+
+    featureTableBody.addEventListener('change', event => {
+      const target = event.target;
+      if (target.dataset.autoApply === 'true') {
+        const type = (target.dataset.type || '').toLowerCase();
+        applyFeatureUpdate(target.dataset.name, type, target);
+      }
+    });
 
     // Initial load
     fetchPtpSnapshot();
