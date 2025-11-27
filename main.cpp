@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -133,6 +134,37 @@ bool SaveFrame(const GX_FRAME_DATA& frame, const std::string& baseName)
         cerr << "Failed to finish writing " << fileName << endl;
     }
     return ok;
+}
+
+std::string Trim(const std::string& text)
+{
+    const auto first = text.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+        return std::string();
+    }
+    const auto last = text.find_last_not_of(" \t\r\n");
+    return text.substr(first, last - first + 1);
+}
+
+bool ParseBool(const std::string& token, bool& value)
+{
+    const std::string lowered = [&]() {
+        std::string copy = token;
+        std::transform(copy.begin(), copy.end(), copy.begin(), [](unsigned char ch) {
+            return static_cast<char>(std::tolower(ch));
+        });
+        return copy;
+    }();
+
+    if (lowered == "1" || lowered == "true" || lowered == "on" || lowered == "enable") {
+        value = true;
+        return true;
+    }
+    if (lowered == "0" || lowered == "false" || lowered == "off" || lowered == "disable") {
+        value = false;
+        return true;
+    }
+    return false;
 }
 
 const char* DescribeFeatureType(GX_FEATURE_TYPE type)
@@ -639,6 +671,126 @@ bool OutputFeaturesAsJson(GX_DEV_HANDLE device)
     return true;
 }
 
+bool ApplyFeatureAssignment(GX_DEV_HANDLE device, const std::string& assignment)
+{
+    const auto eqPos = assignment.find('=');
+    if (eqPos == std::string::npos) {
+        cerr << "Invalid --set-feature argument (expected Name=Value): " << assignment << endl;
+        return false;
+    }
+
+    std::string name = Trim(assignment.substr(0, eqPos));
+    std::string valueToken = Trim(assignment.substr(eqPos + 1));
+    if (name.empty()) {
+        cerr << "Feature name cannot be empty in --set-feature" << endl;
+        return false;
+    }
+
+    GX_FEATURE_TYPE type = GX_FEATURE_INT;
+    GX_STATUS typeStatus = GXGetFeatureType(device, name.c_str(), &type);
+    if (typeStatus != GX_STATUS_SUCCESS) {
+        CheckStatus((std::string("GXGetFeatureType ") + name).c_str(), typeStatus);
+        return false;
+    }
+
+    GX_NODE_ACCESS_MODE access = GX_NODE_ACCESS_MODE_UNDEF;
+    GX_STATUS accessStatus = GXGetNodeAccessMode(device, name.c_str(), &access);
+    if (accessStatus != GX_STATUS_SUCCESS) {
+        CheckStatus((std::string("GXGetNodeAccessMode ") + name).c_str(), accessStatus);
+        return false;
+    }
+
+    const auto allowsWrite = access == GX_NODE_ACCESS_MODE_WO || access == GX_NODE_ACCESS_MODE_RW;
+    if (!allowsWrite && type != GX_FEATURE_COMMAND) {
+        cerr << "Feature " << name << " is not writable (access=" << DescribeAccessMode(access) << ")." << endl;
+        return false;
+    }
+
+    auto failSet = [&](const char* api, GX_STATUS status) {
+        CheckStatus(api, status);
+        return false;
+    };
+
+    switch (type) {
+    case GX_FEATURE_BOOL: {
+        bool boolValue = false;
+        if (!ParseBool(valueToken, boolValue)) {
+            cerr << "Invalid boolean token for " << name << ": " << valueToken << endl;
+            return false;
+        }
+        if (!CheckStatus("GXSetBoolValue", GXSetBoolValue(device, name.c_str(), boolValue))) {
+            return false;
+        }
+        return true;
+    }
+    case GX_FEATURE_INT: {
+        char* end = nullptr;
+        errno = 0;
+        long long parsed = std::strtoll(valueToken.c_str(), &end, 0);
+        if (end == nullptr || *end != '\0' || errno != 0) {
+            cerr << "Invalid integer token for " << name << ": " << valueToken << endl;
+            return false;
+        }
+        if (!CheckStatus("GXSetIntValue", GXSetIntValue(device, name.c_str(), parsed))) {
+            return false;
+        }
+        return true;
+    }
+    case GX_FEATURE_FLOAT: {
+        char* end = nullptr;
+        errno = 0;
+        double parsed = std::strtod(valueToken.c_str(), &end);
+        if (end == nullptr || *end != '\0' || errno != 0) {
+            cerr << "Invalid float token for " << name << ": " << valueToken << endl;
+            return false;
+        }
+        if (!CheckStatus("GXSetFloatValue", GXSetFloatValue(device, name.c_str(), parsed))) {
+            return false;
+        }
+        return true;
+    }
+    case GX_FEATURE_ENUM: {
+        char* end = nullptr;
+        errno = 0;
+        long parsed = std::strtol(valueToken.c_str(), &end, 0);
+        if (end == nullptr || *end != '\0' || errno != 0) {
+            cerr << "Invalid enum token for " << name << ": " << valueToken
+                 << " (pass the numeric value from the feature list)" << endl;
+            return false;
+        }
+        if (!CheckStatus("GXSetEnumValue", GXSetEnumValue(device, name.c_str(), parsed))) {
+            return false;
+        }
+        return true;
+    }
+    case GX_FEATURE_STRING: {
+        if (!CheckStatus("GXSetStringValue", GXSetStringValue(device, name.c_str(), valueToken.c_str()))) {
+            return false;
+        }
+        return true;
+    }
+    case GX_FEATURE_COMMAND: {
+        if (!CheckStatus("GXSetCommandValue", GXSetCommandValue(device, name.c_str()))) {
+            return false;
+        }
+        return true;
+    }
+    default:
+        cerr << "Setting feature type " << DescribeFeatureType(type) << " is not supported yet." << endl;
+        return false;
+    }
+}
+
+bool ApplyFeatureAssignments(GX_DEV_HANDLE device, const std::vector<std::string>& assignments)
+{
+    for (const auto& item : assignments) {
+        if (!ApplyFeatureAssignment(device, item)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool MonitorPtpFeatures(GX_DEV_HANDLE device, int iterations, std::chrono::milliseconds interval)
 {
     std::vector<std::string> ptpNodes;
@@ -688,6 +840,7 @@ struct Options
     bool ptpJson = false;
     bool featuresJson = false;
     bool quiet = false;
+    std::vector<std::string> featureAssignments;
 };
 
 void PrintUsage(const char* exe)
@@ -706,6 +859,7 @@ void PrintUsage(const char* exe)
     cerr << "  --ptp-monitor-interval SEC  Set monitor period in seconds (default 2.0)\n";
     cerr << "  --ptp-json           Emit a single JSON snapshot of all Ptp* nodes and exit\n";
     cerr << "  --features-json      Emit a single JSON snapshot of every feature node and exit\n";
+    cerr << "  --set-feature NAME=VALUE  Apply a writable feature before performing other actions\n";
     cerr << "  --quiet              Suppress informational console output\n";
 }
 
@@ -771,6 +925,12 @@ bool ParseOptions(int argc, char** argv, Options& options)
             options.ptpJson = true;
         } else if (arg == "--features-json") {
             options.featuresJson = true;
+        } else if (arg == "--set-feature") {
+            if (i + 1 >= argc) {
+                cerr << "--set-feature requires a value (NAME=VALUE)" << endl;
+                return false;
+            }
+            options.featureAssignments.push_back(argv[++i]);
         } else if (arg == "--quiet") {
             options.quiet = true;
         } else if (arg == "--output") {
@@ -884,6 +1044,12 @@ int main(int argc, char** argv)
     DeviceGuard device;
     if (!CheckStatus("GXOpenDevice", GXOpenDevice(&openParam, &device.handle))) {
         return 1;
+    }
+
+    if (!options.featureAssignments.empty()) {
+        if (!ApplyFeatureAssignments(device.handle, options.featureAssignments)) {
+            return 1;
+        }
     }
 
     if (options.listFeatures) {

@@ -99,6 +99,15 @@
       font-size: 0.85rem;
       color: #9fb2d1;
     }
+    .toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-weight: 600;
+    }
+    .toggle input {
+      width: auto;
+    }
   </style>
 </head>
 <body>
@@ -116,6 +125,11 @@
       <input type="number" id="intervalInput" min="250" step="250" value="2000" />
       <button id="toggleButton">Pause</button>
       <button class="secondary" id="refreshButton">Refresh now</button>
+      <label class="toggle" title="Toggle IEEE-1588/PTP master sync">
+        <input type="checkbox" id="ptpEnableToggle" disabled />
+        <span>PTP Enable</span>
+      </label>
+      <span class="badge" id="ptpEnableAccess">unknown</span>
     </div>
     <div class="table-wrapper">
       <table>
@@ -173,6 +187,8 @@
     const intervalInput = document.getElementById('intervalInput');
     const toggleButton = document.getElementById('toggleButton');
     const refreshButton = document.getElementById('refreshButton');
+    const ptpEnableToggle = document.getElementById('ptpEnableToggle');
+    const ptpEnableAccess = document.getElementById('ptpEnableAccess');
 
     // Feature elements
     const featureStatusDot = document.querySelector('#featureStatus .status-dot');
@@ -186,6 +202,8 @@
     let ptpTimerId = null;
     let ptpIsRunning = true;
     let featureEntries = [];
+    let ptpToggleBusy = false;
+    let ptpToggleWritable = false;
 
     function setStatus(dotEl, textEl, state, message) {
       dotEl.className = 'status-dot ' + state;
@@ -281,6 +299,77 @@
       `).join('') || '<tr><td colspan="5">No features match the current filter.</td></tr>';
     }
 
+    function parseBool(value) {
+      const token = (value || '').toString().trim().toLowerCase();
+      return token === '1' || token === 'true' || token === 'on' || token === 'enable';
+    }
+
+    function syncPtpToggle() {
+      const entry = featureEntries.find(item => item.name === 'PtpEnable');
+      if (!entry) {
+        ptpToggleWritable = false;
+        ptpEnableToggle.checked = false;
+        ptpEnableToggle.disabled = true;
+        ptpEnableAccess.textContent = 'missing';
+        return;
+      }
+      const access = entry.access || '';
+      const lowered = access.toLowerCase();
+      ptpToggleWritable = lowered.includes('write');
+      ptpEnableToggle.checked = parseBool(entry.value);
+      ptpEnableToggle.disabled = !ptpToggleWritable || ptpToggleBusy;
+      ptpEnableAccess.textContent = access || (ptpToggleWritable ? 'RW' : 'RO');
+    }
+
+    async function setFeatureOnServer(name, value) {
+      const response = await fetch('/api/feature', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, value })
+      });
+      if (!response.ok) {
+        let message = `HTTP ${response.status}`;
+        try {
+          const errorPayload = await response.json();
+          message = errorPayload.error || errorPayload.stderr || message;
+        } catch (err) {
+          const text = await response.text();
+          if (text) {
+            message = text;
+          }
+        }
+        throw new Error(message);
+      }
+      return response.json();
+    }
+
+    ptpEnableToggle.addEventListener('change', async () => {
+      if (!ptpToggleWritable || ptpToggleBusy) {
+        syncPtpToggle();
+        return;
+      }
+      ptpToggleBusy = true;
+      ptpEnableToggle.disabled = true;
+      try {
+        const data = await setFeatureOnServer('PtpEnable', ptpEnableToggle.checked);
+        featureEntries = data.features || featureEntries;
+        featureCountEl.textContent = `${featureEntries.length} features`;
+        renderFeatureTable();
+        syncPtpToggle();
+        const ts = data.timestamp ? new Date(data.timestamp) : new Date();
+        featureLastUpdated.textContent = `Last refresh: ${ts.toLocaleString()}`;
+        setStatus(featureStatusDot, featureStatusText, 'ok', 'PtpEnable updated');
+        await fetchPtpSnapshot();
+      } catch (error) {
+        console.error(error);
+        setStatus(featureStatusDot, featureStatusText, 'error', `Failed to update PtpEnable (${error.message})`);
+        syncPtpToggle();
+      } finally {
+        ptpToggleBusy = false;
+        ptpEnableToggle.disabled = !ptpToggleWritable;
+      }
+    });
+
     async function fetchFeatures(showSpinner = true) {
       if (showSpinner) {
         setStatus(featureStatusDot, featureStatusText, 'warn', 'Fetching…');
@@ -295,6 +384,7 @@
         featureEntries = data.features || [];
         featureCountEl.textContent = `${featureEntries.length} features`;
         renderFeatureTable();
+        syncPtpToggle();
         const ts = data.timestamp ? new Date(data.timestamp) : new Date();
         featureLastUpdated.textContent = `Last refresh: ${ts.toLocaleString()}`;
         setStatus(featureStatusDot, featureStatusText, 'ok', 'Features updated');

@@ -38,6 +38,7 @@ Run `./camera_test --help` for the exact syntax. The most relevant flags are sum
 | `--ptp-monitor-interval SEC` | Change the snapshot interval (seconds).
 | `--ptp-json` | Emit one JSON snapshot of all `Ptp*` nodes and exit.
 | `--features-json` | Emit one JSON snapshot describing every feature node and exit.
+| `--set-feature NAME=VALUE` | Apply a writable feature (e.g. `PtpEnable=true`) before running other actions.
 
 ### Common workflows
 
@@ -77,6 +78,7 @@ python3 features_web.py 0.0.0.0 8000
 
 - The top card polls `/api/ptp`, which internally runs `./camera_test --ptp-json --no-capture --no-dump-features` on each request.
 - The feature explorer calls `/api/features` (which runs `./camera_test --features-json --no-capture --no-dump-features`) and lets you filter/search client-side.
+- The PTP card includes a **PTP Enable** switch that issues `--set-feature PtpEnable=true|false` via `/api/feature`, giving you instant control without leaving the browser.
 - Use the interval input to tune PTP polling, **Pause** to freeze, and the **Refresh features** button whenever you need a fresh feature dump.
 - If any API returns an error (e.g., camera disconnected), the banner turns red and shows the stderr snippet for quick diagnosis.
 

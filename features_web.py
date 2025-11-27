@@ -26,6 +26,12 @@ class CameraRequestHandler(SimpleHTTPRequestHandler):
         else:
             super().do_GET()
 
+    def do_POST(self):
+        if self.path.startswith("/api/feature"):
+            self._handle_feature_update()
+        else:
+            self.send_error(404, "Endpoint not found")
+
     def log_message(self, format, *args):  # noqa: D401 - keep default style quiet
         sys.stdout.write("[http] " + format % args + "\n")
 
@@ -35,6 +41,76 @@ class CameraRequestHandler(SimpleHTTPRequestHandler):
             return
 
         cmd = [str(CAMERA_BIN), *extra_args]
+        try:
+            completed = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except FileNotFoundError as exc:
+            self.send_error(500, f"Failed to launch camera_test: {exc}")
+            return
+
+        if completed.returncode != 0:
+            payload = {
+                "error": "camera_test failed",
+                "stderr": completed.stderr,
+            }
+            body = json.dumps(payload)
+            self.send_response(500)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body.encode())
+            return
+
+        body = completed.stdout.strip() or "{}"
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def _handle_feature_update(self):
+        if not CAMERA_BIN.exists():
+            self.send_error(500, "camera_test binary not found. Build it before starting the server.")
+            return
+
+        length = int(self.headers.get("Content-Length", "0"))
+        raw_body = self.rfile.read(length) if length > 0 else b""
+        try:
+            payload = json.loads(raw_body.decode() or "{}")
+        except json.JSONDecodeError as exc:
+            self.send_error(400, f"Invalid JSON payload: {exc}")
+            return
+
+        name = payload.get("name")
+        value = payload.get("value")
+        if not name:
+            self.send_error(400, "Missing 'name' in body")
+            return
+
+        if value is None:
+            self.send_error(400, "Missing 'value' in body")
+            return
+
+        if isinstance(value, bool):
+            value_token = "true" if value else "false"
+        else:
+            value_token = str(value)
+
+        cmd = [
+            str(CAMERA_BIN),
+            "--set-feature",
+            f"{name}={value_token}",
+            "--features-json",
+            "--no-capture",
+            "--no-dump-features",
+        ]
+
         try:
             completed = subprocess.run(
                 cmd,
