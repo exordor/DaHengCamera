@@ -128,6 +128,7 @@
       font-weight: 600;
       font-size: 0.85rem;
     }
+    .center { text-align: center; }
   </style>
 </head>
 <body>
@@ -179,11 +180,14 @@
       <label for="featureFilter">Filter</label>
       <input type="text" id="featureFilter" placeholder="Name, type, access..." />
       <button class="secondary" id="featureRefreshButton">Refresh features</button>
+      <button class="secondary" id="featureExportSelected" disabled>Export selected</button>
+      <button id="featureExportAll" disabled>Export all</button>
     </div>
     <div class="table-wrapper" style="max-height: 70vh;">
       <table>
         <thead>
           <tr>
+            <th class="center"><input type="checkbox" id="featureSelectAll" title="Select all" /></th>
             <th>Name</th>
             <th>Type</th>
             <th>Access</th>
@@ -193,7 +197,7 @@
           </tr>
         </thead>
         <tbody id="featureTableBody">
-          <tr><td colspan="6">No data yet</td></tr>
+          <tr><td colspan="7">No data yet</td></tr>
         </tbody>
       </table>
     </div>
@@ -219,12 +223,16 @@
     const featureFilterInput = document.getElementById('featureFilter');
     const featureRefreshButton = document.getElementById('featureRefreshButton');
     const featureTableBody = document.getElementById('featureTableBody');
+    const featureSelectAll = document.getElementById('featureSelectAll');
+    const featureExportSelected = document.getElementById('featureExportSelected');
+    const featureExportAll = document.getElementById('featureExportAll');
 
     let ptpTimerId = null;
     let ptpIsRunning = true;
     let featureEntries = [];
     let ptpToggleBusy = false;
     let ptpToggleWritable = false;
+    const selectedFeatures = new Set();
 
     function setStatus(dotEl, textEl, state, message) {
       dotEl.className = 'status-dot ' + state;
@@ -298,7 +306,9 @@
 
     function renderFeatureTable() {
       if (!featureEntries.length) {
-        featureTableBody.innerHTML = '<tr><td colspan="6">No features reported.</td></tr>';
+        featureTableBody.innerHTML = '<tr><td colspan="7">No features reported.</td></tr>';
+        syncSelectAllCheckbox();
+        updateExportButtons();
         return;
       }
       const term = (featureFilterInput.value || '').trim().toLowerCase();
@@ -311,6 +321,11 @@
       });
       featureTableBody.innerHTML = filtered.map(entry => `
         <tr data-feature="${escapeAttr(entry.name)}">
+          <td class="center">
+            <input type="checkbox"
+                   data-select-name="${escapeAttr(entry.name)}"
+                   ${selectedFeatures.has(entry.name) ? 'checked' : ''} />
+          </td>
           <td>${entry.name}</td>
           <td>${entry.type}</td>
           <td>${entry.access}</td>
@@ -318,7 +333,9 @@
           <td>${renderUpdateCell(entry)}</td>
           <td class="details"><pre>${entry.details ?? ''}</pre></td>
         </tr>
-      `).join('') || '<tr><td colspan="6">No features match the current filter.</td></tr>';
+      `).join('') || '<tr><td colspan="7">No features match the current filter.</td></tr>';
+      syncSelectAllCheckbox();
+      updateExportButtons();
     }
 
     function parseBool(value) {
@@ -383,6 +400,72 @@
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;');
+    }
+
+    function syncSelectAllCheckbox() {
+      if (!featureSelectAll) {
+        return;
+      }
+      const total = featureEntries.length;
+      const selectedCount = featureEntries.filter(entry => selectedFeatures.has(entry.name)).length;
+      featureSelectAll.indeterminate = selectedCount > 0 && selectedCount < total;
+      featureSelectAll.checked = total > 0 && selectedCount === total;
+    }
+
+    function updateExportButtons() {
+      featureExportAll.disabled = featureEntries.length === 0;
+      featureExportSelected.disabled = selectedFeatures.size === 0;
+    }
+
+    function pruneSelectedFeatures() {
+      const currentNames = new Set(featureEntries.map(entry => entry.name));
+      for (const name of Array.from(selectedFeatures)) {
+        if (!currentNames.has(name)) {
+          selectedFeatures.delete(name);
+        }
+      }
+    }
+
+    function formatTimestampForFilename(date = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      const year = date.getFullYear();
+      const month = pad(date.getMonth() + 1);
+      const day = pad(date.getDate());
+      const hour = pad(date.getHours());
+      const minute = pad(date.getMinutes());
+      const second = pad(date.getSeconds());
+      return `${year}${month}${day}_${hour}${minute}${second}`;
+    }
+
+    function downloadJsonFile(payload, filename) {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportFeatureConfig(entries, label) {
+      const normalized = entries.map(entry => ({
+        name: entry.name,
+        type: entry.type,
+        access: entry.access,
+        value: entry.value,
+        details: entry.details,
+      }));
+      const timestamp = new Date().toISOString();
+      const payload = {
+        timestamp,
+        count: normalized.length,
+        features: normalized,
+      };
+      const filename = `${label}-${formatTimestampForFilename()}.json`;
+      downloadJsonFile(payload, filename);
+      setStatus(featureStatusDot, featureStatusText, 'ok', `Exported ${normalized.length} feature(s)`);
     }
 
     function renderUpdateCell(entry) {
@@ -518,6 +601,7 @@
       try {
         const data = await setFeatureOnServer('PtpEnable', ptpEnableToggle.checked);
         featureEntries = data.features || featureEntries;
+        pruneSelectedFeatures();
         featureCountEl.textContent = `${featureEntries.length} features`;
         renderFeatureTable();
         syncPtpToggle();
@@ -547,6 +631,7 @@
         }
         const data = await response.json();
         featureEntries = data.features || [];
+        pruneSelectedFeatures();
         featureCountEl.textContent = `${featureEntries.length} features`;
         renderFeatureTable();
         syncPtpToggle();
@@ -614,6 +699,7 @@
       try {
         const data = await setFeatureOnServer(name, value);
         featureEntries = data.features || featureEntries;
+        pruneSelectedFeatures();
         featureCountEl.textContent = `${featureEntries.length} features`;
         renderFeatureTable();
         syncPtpToggle();
@@ -643,10 +729,47 @@
 
     featureTableBody.addEventListener('change', event => {
       const target = event.target;
+      if (target.dataset.selectName) {
+        const featureName = target.dataset.selectName;
+        if (target.checked) {
+          selectedFeatures.add(featureName);
+        } else {
+          selectedFeatures.delete(featureName);
+        }
+        syncSelectAllCheckbox();
+        updateExportButtons();
+        return;
+      }
       if (target.dataset.autoApply === 'true') {
         const type = (target.dataset.type || '').toLowerCase();
         applyFeatureUpdate(target.dataset.name, type, target);
       }
+    });
+
+    featureSelectAll.addEventListener('change', () => {
+      if (featureSelectAll.checked) {
+        featureEntries.forEach(entry => selectedFeatures.add(entry.name));
+      } else {
+        selectedFeatures.clear();
+      }
+      renderFeatureTable();
+    });
+
+    featureExportAll.addEventListener('click', () => {
+      if (!featureEntries.length) {
+        setStatus(featureStatusDot, featureStatusText, 'warn', 'No features to export');
+        return;
+      }
+      exportFeatureConfig(featureEntries, 'features-all');
+    });
+
+    featureExportSelected.addEventListener('click', () => {
+      if (!selectedFeatures.size) {
+        setStatus(featureStatusDot, featureStatusText, 'warn', 'Select feature(s) to export');
+        return;
+      }
+      const subset = featureEntries.filter(entry => selectedFeatures.has(entry.name));
+      exportFeatureConfig(subset, 'features-selected');
     });
 
     // Initial load
